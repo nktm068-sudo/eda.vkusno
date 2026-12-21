@@ -65,9 +65,10 @@
             letter-spacing: -0.5px;
         }
 
-        /* Снежные кучки на кнопках */
+        /* Объёмные снежные кучки на кнопках */
         button {
             position: relative;
+            isolation: isolate;
         }
 
         button::after {
@@ -75,17 +76,47 @@
             position: absolute;
             pointer-events: none;
             z-index: 5;
-            top: -6px;
+            top: -5px;
+            left: 4px;
+            right: 4px;
+            height: 15px;
+            background: linear-gradient(180deg, #ffffff 0%, #f7fbff 72%, #e8f3ff 100%);
+            clip-path: polygon(
+                0% 78%, 4% 70%, 9% 76%, 15% 50%, 21% 61%,
+                28% 29%, 34% 43%, 42% 15%, 49% 34%, 56% 23%,
+                63% 45%, 70% 21%, 77% 48%, 84% 58%, 91% 42%,
+                96% 66%, 100% 78%,
+                99% 88%, 96% 95%, 92% 100%, 87% 96%,
+                81% 91%, 74% 94%, 67% 89%, 60% 93%,
+                53% 88%, 46% 93%, 39% 89%, 32% 95%,
+                25% 91%, 18% 97%, 12% 93%, 7% 99%, 3% 93%
+            );
+            filter: drop-shadow(0 1px 1px rgba(80, 110, 140, 0.28));
+            transform: translateZ(0);
+        }
+
+        /* На круглых кнопках снег тоже повторяет скругление */
+        #theme-toggle::after,
+        #chat-toggle-btn::after,
+        .close-chat::after,
+        #chat-send::after {
             left: 5px;
             right: 5px;
-            height: 11px;
-            background:
-                radial-gradient(ellipse 10px 7px at 8% 100%, #fff 96%, transparent 100%),
-                radial-gradient(ellipse 13px 9px at 24% 100%, #fff 96%, transparent 100%),
-                radial-gradient(ellipse 9px 6px at 43% 100%, #fff 96%, transparent 100%),
-                radial-gradient(ellipse 14px 9px at 63% 100%, #fff 96%, transparent 100%),
-                radial-gradient(ellipse 11px 7px at 82% 100%, #fff 96%, transparent 100%),
-                radial-gradient(ellipse 9px 6px at 96% 100%, #fff 96%, transparent 100%);
+            top: -3px;
+            height: 12px;
+            clip-path: polygon(
+                5% 82%, 13% 68%, 22% 76%, 31% 43%,
+                42% 57%, 50% 22%, 59% 51%, 69% 38%,
+                79% 67%, 88% 55%, 95% 78%,
+                97% 91%, 90% 100%, 80% 94%, 70% 100%,
+                60% 94%, 50% 100%, 40% 94%, 30% 100%,
+                20% 94%, 10% 100%, 3% 91%
+            );
+        }
+
+        /* Крестик очистки поиска слишком маленький для снежной шапки */
+        #clear-search::after {
+            display: none;
         }
 
         /* Кнопка темы */
