@@ -65,7 +65,7 @@
             letter-spacing: -0.5px;
         }
 
-        /* Объёмный снег на кнопках — увеличенная высота шапки */
+        /* Объёмный снег на кнопках */
         button {
             position: relative;
             isolation: isolate;
@@ -76,20 +76,18 @@
             position: absolute;
             pointer-events: none;
             z-index: 5;
-            top: -4px;
+            top: -7px;
             left: 4px;
             right: 4px;
-            height: 20px;
+            height: 11px;
             background: linear-gradient(180deg, #ffffff 0%, #f8fcff 68%, #e8f3ff 100%);
             clip-path: polygon(
-                0% 72%, 4% 61%, 9% 69%, 15% 39%, 21% 53%,
-                28% 22%, 34% 37%, 42% 8%, 49% 29%, 56% 17%,
-                63% 39%, 70% 14%, 77% 40%, 84% 50%, 91% 33%,
-                96% 58%, 100% 72%,
-                99% 86%, 96% 94%, 92% 100%, 87% 95%,
-                81% 91%, 74% 96%, 67% 90%, 60% 96%,
-                53% 90%, 46% 96%, 39% 91%, 32% 98%,
-                25% 92%, 18% 98%, 12% 93%, 7% 100%, 3% 92%
+                0% 72%, 5% 61%, 10% 70%, 17% 42%, 23% 55%,
+                31% 24%, 38% 39%, 46% 8%, 53% 29%, 61% 17%,
+                69% 40%, 76% 18%, 83% 44%, 90% 53%, 96% 35%,
+                100% 72%, 98% 86%, 93% 100%, 86% 93%,
+                78% 100%, 69% 92%, 60% 100%, 51% 92%,
+                42% 100%, 33% 92%, 24% 100%, 15% 92%, 7% 100%, 2% 88%
             );
             filter: drop-shadow(0 1px 1px rgba(80, 110, 140, 0.28));
             transform: translateZ(0);
@@ -102,8 +100,8 @@
         #chat-send::after {
             left: 5px;
             right: 5px;
-            top: -3px;
-            height: 17px;
+            top: -5px;
+            height: 10px;
             clip-path: polygon(
                 5% 75%, 13% 60%, 22% 70%, 31% 35%,
                 42% 51%, 50% 12%, 59% 44%, 69% 29%,
@@ -176,11 +174,12 @@
         /* Навигация */
         #navigation {
             display: flex;
-            justify-content: flex-start;
+            justify-content: center;
             gap: 8px;
             margin-top: 12px;
             overflow-x: auto;
-            padding: 6px 0 5px;
+            padding: 6px 18px 5px 0;
+            transform: translateX(-8px);
             scrollbar-width: none;
             -ms-overflow-style: none;
         }
