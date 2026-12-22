@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -318,6 +319,7 @@ button::after {
     font-size:13px;
     line-height:1.4;
     overflow-wrap:anywhere;
+    white-space:pre-wrap;
     box-shadow:0 1px 2px rgba(0,0,0,.05);
 }
 .msg-row.user .bubble {
@@ -362,6 +364,7 @@ button::after {
     justify-content:center;
     font-size:16px;
 }
+#chat-send:disabled {opacity:.5;cursor:not-allowed}
 
 .falling-snowflake {
     position:fixed;
@@ -573,24 +576,27 @@ button::after {
 
     <div id="chat-messages">
         <div class="msg-row bot">
-            <div class="bubble">
-                Привет! Я помогу найти рецепт.<br>
-                Напишите:<br>
-                • "Борщ"<br>
-                • "Что на ужин?"<br>
-                • "Пицца"
-            </div>
+            <div class="bubble">Привет! Я помогу найти рецепт.
+Напишите:
+• «Борщ»
+• «Что на ужин?»
+• «Пицца»
+• «Что приготовить из картошки и яиц?»</div>
         </div>
     </div>
 
     <div class="chat-input-area">
-        <input type="text" id="chat-input" placeholder="Спроси шефа..." onkeypress="if(event.key==='Enter')sendChatMessage()">
+        <input type="text" id="chat-input" placeholder="Спроси шефа..." onkeydown="if(event.key==='Enter')sendChatMessage()">
         <button id="chat-send" onclick="sendChatMessage()">➤</button>
     </div>
 </div>
 
 <script>
-// Названия категорий. Ключи совпадают с массивами в recipes.json.
+// ============================================================
+// EDA.VKUSNO — ИИ-ШЕФ 3.0
+// Локальная работа без API, VPN и дополнительных библиотек.
+// ============================================================
+
 const CATEGORY_LABELS = {
     soups:'🍲 Супы',
     potatoes:'🥔 Картошка',
@@ -605,68 +611,213 @@ const CATEGORY_LABELS = {
 };
 
 let cachedData = null;
+let chatIsProcessing = false;
 
-// Загрузка базы рецептов
+const chefMemory = {
+    ingredients:[],
+    excluded:[],
+    lastRecipe:null,
+    lastCategory:null
+};
+
+// ============================================================
+// СЛОВАРЬ ИНГРЕДИЕНТОВ
+// ============================================================
+
+const INGREDIENTS = {
+    картофель:['картошка','картофель','картошки','картофеля','картошку','картофелю','картофелем'],
+    лук:['лук','лука','луку','луком','лучок'],
+    чеснок:['чеснок','чеснока','чесноку','чесноком'],
+    морковь:['морковь','морковка','моркови','морковью'],
+    помидоры:['помидор','помидоры','помидора','помидоров','томат','томаты','томата','томатный'],
+    огурцы:['огурец','огурцы','огурца','огурцов'],
+    курица:['курица','курицы','курицу','курицей','куриное филе','куриное мясо','куриные'],
+    говядина:['говядина','говядины','говядину','говяжий'],
+    свинина:['свинина','свинины','свинину','свиная'],
+    фарш:['фарш','фарша','фаршем','фаршу','мясной фарш','говяжий фарш'],
+    мясо:['мясо','мяса','мясом','мясной'],
+    яйца:['яйцо','яйца','яиц','яйцом','яйцами'],
+    сыр:['сыр','сыра','сыром','сырный','сырная','твердый сыр','твёрдый сыр'],
+    молоко:['молоко','молока','молоком','молочный'],
+    сливки:['сливки','сливок','сливками','сливочное'],
+    сметана:['сметана','сметаны','сметану','сметаной'],
+    масло:['масло','масла','маслом','растительное масло'],
+    мука:['мука','муки','муку','мукой'],
+    сахар:['сахар','сахара','сахаром'],
+    соль:['соль','соли','солью'],
+    перец:['перец','перца','перцем','перцы'],
+    рис:['рис','риса','рисом','рисовый'],
+    макароны:['макароны','макарон','макаронами','паста','спагетти','вермишель'],
+    гречка:['гречка','гречки','гречку','гречей','гречневая крупа'],
+    капуста:['капуста','капусты','капусту','капустой'],
+    грибы:['гриб','грибы','грибов','грибами','шампиньоны','шампиньон'],
+    рыба:['рыба','рыбы','рыбу','рыбой','рыбный'],
+    лосось:['лосось','лосося','лососем','семга','сёмга'],
+    хлеб:['хлеб','хлеба','хлебом','батон'],
+    лаваш:['лаваш','лаваша','лавашу','лавашем'],
+    колбаса:['колбаса','колбасы','колбасу','колбасой'],
+    бекон:['бекон','бекона','беконом'],
+    зелень:['зелень','зелени','зеленью'],
+    укроп:['укроп','укропа','укропом'],
+    петрушка:['петрушка','петрушки','петрушку'],
+    лимон:['лимон','лимона','лимоном','лимонный'],
+    яблоки:['яблоко','яблоки','яблока','яблок'],
+    бананы:['банан','бананы','банана','бананов'],
+    шоколад:['шоколад','шоколада','шоколадом'],
+    какао:['какао'],
+    творог:['творог','творога','творогом'],
+    йогурт:['йогурт','йогурта','йогуртом'],
+    мед:['мед','мёд','меда','мёда'],
+    фасоль:['фасоль','фасоли','фасолью'],
+    горох:['горох','гороха','горохом'],
+    чечевица:['чечевица','чечевицы','чечевицу'],
+    кукуруза:['кукуруза','кукурузы','кукурузу'],
+    перец_болгарский:['болгарский перец','сладкий перец','перец болгарский'],
+    баклажан:['баклажан','баклажаны','баклажана'],
+    кабачок:['кабачок','кабачки','кабачка','цуккини'],
+    майонез:['майонез','майонеза','майонезом']
+};
+
+const SUBSTITUTIONS = {
+    молоко:'В некоторых рецептах молоко можно заменить водой, растительным напитком или смесью воды со сливками. Результат зависит от блюда.',
+    сметана:'В качестве замены иногда подходит натуральный йогурт или сливки с небольшим количеством лимонного сока.',
+    сливки:'В соусах можно попробовать молоко с небольшим количеством сливочного масла. Но консистенция будет другой.',
+    яйца:'В выпечке иногда используют банановое пюре, яблочное пюре или льняную смесь. Для омлета такая замена не подойдёт.',
+    масло:'Растительное масло в некоторых блюдах можно заменить растопленным сливочным. Учитывай вкус и температуру приготовления.',
+    майонез:'Для заправки можно использовать сметану или натуральный йогурт с горчицей и лимонным соком.',
+    сахар:'В некоторых десертах сахар заменяют мёдом или сиропом, но количество и текстура могут измениться.',
+    мука:'Для некоторых блюд подходят овсяная, рисовая или кукурузная мука. Полностью взаимозаменяемыми они не являются.',
+    сыр:'В зависимости от блюда можно использовать другой плавкий сыр, творог или сырную альтернативу.'
+};
+
+// ============================================================
+// НОРМАЛИЗАЦИЯ И ТЕКСТОВЫЕ ФУНКЦИИ
+// ============================================================
+
+function normalizeText(text) {
+    return String(text || '')
+        .toLowerCase()
+        .replace(/ё/g,'е')
+        .replace(/[^\p{L}\p{N}\s-]/gu,' ')
+        .replace(/\s+/g,' ')
+        .trim();
+}
+
+function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+}
+
+function hasPhrase(text,phrase) {
+    return (' ' + normalizeText(text) + ' ').includes(
+        ' ' + normalizeText(phrase) + ' '
+    );
+}
+
+// ============================================================
+// ЗАГРУЗКА РЕЦЕПТОВ
+// ============================================================
+
 async function loadData() {
     if(cachedData) return cachedData;
 
     try {
         const response = await fetch('recipes.json');
-        if(!response.ok) throw new Error('Ошибка загрузки JSON');
-        cachedData = await response.json();
 
-        // Если updates не добавлен в JSON, считаем категорию пустой.
-        if(!Array.isArray(cachedData.updates)) {
-            cachedData.updates = [];
+        if(!response.ok) {
+            throw new Error('Не удалось загрузить recipes.json');
         }
 
+        const data = await response.json();
+
+        if(!data || typeof data !== 'object') {
+            throw new Error('Неверный формат базы рецептов');
+        }
+
+        if(!Array.isArray(data.updates)) {
+            data.updates = [];
+        }
+
+        cachedData = data;
         return cachedData;
+
     } catch(error) {
         console.error('Ошибка загрузки рецептов:',error);
-        document.getElementById('recipes-container').innerHTML =
-            "<h3 style='text-align:center;color:red'>Ошибка загрузки базы рецептов.</h3>";
+
+        document.getElementById('recipes-container').textContent =
+            'Ошибка загрузки базы рецептов. Проверь файл recipes.json.';
+
         return null;
     }
 }
 
-// Создание карточки
+// ============================================================
+// СОЗДАНИЕ ЭЛЕМЕНТОВ И КАРТОЧЕК
+// ============================================================
+
+function addTextElement(parent,tag,text,className) {
+    const element = document.createElement(tag);
+    element.textContent = String(text || '');
+
+    if(className) element.className = className;
+
+    parent.appendChild(element);
+    return element;
+}
+
 function createRecipeCard(recipe,categoryName) {
     const card = document.createElement('div');
     card.className = 'recipe-card';
 
-    const formattedSteps = recipe.steps.replace(/\n/g,'<br>');
+    addTextElement(card,'span',categoryName,'category-label');
+    addTextElement(card,'h2',recipe.name);
 
-    card.innerHTML = `
-        <span class="category-label">${categoryName}</span>
-        <h2>${recipe.name}</h2>
-        <div class="ingredients">
-            <strong>Ингредиенты:</strong><br>${recipe.ingredients}
-        </div>
-        <div class="steps">
-            <strong>Приготовление:</strong><br>${formattedSteps}
-        </div>
-    `;
+    const ingredients = document.createElement('div');
+    ingredients.className = 'ingredients';
 
+    addTextElement(ingredients,'strong','Ингредиенты:');
+    ingredients.appendChild(document.createElement('br'));
+    ingredients.appendChild(
+        document.createTextNode(recipe.ingredients || 'Не указаны')
+    );
+
+    card.appendChild(ingredients);
+
+    const steps = document.createElement('div');
+    steps.className = 'steps';
+
+    addTextElement(steps,'strong','Приготовление:');
+    steps.appendChild(document.createElement('br'));
+    steps.appendChild(
+        document.createTextNode(recipe.steps || 'Шаги приготовления не указаны')
+    );
+
+    card.appendChild(steps);
     return card;
 }
 
-// Создание навигации
+// ============================================================
+// НАВИГАЦИЯ
+// ============================================================
+
 function renderNavigation(data) {
     const navContainer = document.getElementById('navigation');
     navContainer.innerHTML = '';
 
     const homeBtn = document.createElement('button');
     homeBtn.className = 'nav-btn active';
-    homeBtn.innerText = '🏠 Главная';
+    homeBtn.textContent = '🏠 Главная';
     homeBtn.onclick = () => showHome(homeBtn,data);
+
     navContainer.appendChild(homeBtn);
 
     Object.keys(CATEGORY_LABELS).forEach(key => {
-        // updates показывается всегда, даже если массив пустой.
-        if(key === 'updates' || (Array.isArray(data[key]) && data[key].length > 0)) {
+        if(
+            key === 'updates' ||
+            (Array.isArray(data[key]) && data[key].length > 0)
+        ) {
             const btn = document.createElement('button');
             btn.className = 'nav-btn';
-            btn.innerText = CATEGORY_LABELS[key];
+            btn.textContent = CATEGORY_LABELS[key];
             btn.onclick = () => filterByCategory(key,btn,data);
             navContainer.appendChild(btn);
         }
@@ -677,10 +828,14 @@ function setActiveButton(activeBtn) {
     document.querySelectorAll('.nav-btn').forEach(button => {
         button.classList.remove('active');
     });
+
     if(activeBtn) activeBtn.classList.add('active');
 }
 
-// Подстройка отступа под закреплённую шапку
+// ============================================================
+// РАСПОЛОЖЕНИЕ СТРАНИЦЫ
+// ============================================================
+
 function adjustLayout() {
     const header = document.querySelector('.fixed-top');
     const container = document.getElementById('recipes-container');
@@ -691,7 +846,10 @@ function adjustLayout() {
     }
 }
 
-// Главная страница
+// ============================================================
+// ГЛАВНАЯ
+// ============================================================
+
 async function showHome(buttonElement,dataParam) {
     setActiveButton(buttonElement);
     adjustLayout();
@@ -714,21 +872,25 @@ async function showHome(buttonElement,dataParam) {
     `;
 
     const data = dataParam || await loadData();
+
     document.getElementById('loading-feed')?.remove();
 
     if(!data) return;
 
     Object.keys(CATEGORY_LABELS).forEach(key => {
-        if(data[key] && Array.isArray(data[key]) && data[key].length > 0) {
+        if(Array.isArray(data[key]) && data[key].length > 0) {
             const sectionTitle = document.createElement('h3');
-            sectionTitle.innerText = CATEGORY_LABELS[key];
+            sectionTitle.textContent = CATEGORY_LABELS[key];
             sectionTitle.style.marginTop = '25px';
             sectionTitle.style.color = 'var(--color-text-muted)';
             sectionTitle.style.fontSize = '16px';
+
             container.appendChild(sectionTitle);
 
             data[key].slice(0,3).forEach(recipe => {
-                container.appendChild(createRecipeCard(recipe,CATEGORY_LABELS[key]));
+                container.appendChild(
+                    createRecipeCard(recipe,CATEGORY_LABELS[key])
+                );
             });
         }
     });
@@ -736,13 +898,16 @@ async function showHome(buttonElement,dataParam) {
     setTimeout(adjustLayout,100);
 }
 
-// Фильтрация категории
+// ============================================================
+// ФИЛЬТРАЦИЯ КАТЕГОРИИ
+// ============================================================
+
 async function filterByCategory(catKey,buttonElement,dataParam) {
     setActiveButton(buttonElement);
     adjustLayout();
 
     const container = document.getElementById('recipes-container');
-    container.innerHTML = "<h3 style='text-align:center'>Загрузка...</h3>";
+    container.textContent = 'Загрузка...';
 
     const data = dataParam || await loadData();
     if(!data) return;
@@ -752,57 +917,58 @@ async function filterByCategory(catKey,buttonElement,dataParam) {
     const recipes = data[catKey] || [];
 
     if(recipes.length === 0) {
-        container.innerHTML = `
-            <h3 style="text-align:center;color:var(--color-text-muted)">
-                В этой категории пока пусто.
-            </h3>
-        `;
+        container.textContent = 'В этой категории пока пусто.';
     } else {
         recipes.forEach(recipe => {
-            container.appendChild(createRecipeCard(recipe,CATEGORY_LABELS[catKey]));
+            container.appendChild(
+                createRecipeCard(recipe,CATEGORY_LABELS[catKey])
+            );
         });
     }
 
     setTimeout(adjustLayout,50);
 }
 
-// Случайный рецепт из всех категорий
+// ============================================================
+// СЛУЧАЙНЫЙ РЕЦЕПТ
+// ============================================================
+
 async function getRandomRecipe() {
     const data = await loadData();
     if(!data) return;
 
-    let allRecipes = [];
-
-    for(const key in CATEGORY_LABELS) {
-        if(data[key] && Array.isArray(data[key])) {
-            data[key].forEach(recipe => {
-                allRecipes.push({...recipe,_catName:CATEGORY_LABELS[key]});
-            });
-        }
-    }
+    const allRecipes = getAllRecipes(data);
 
     if(allRecipes.length === 0) return;
 
-    const randomIndex = Math.floor(Math.random()*allRecipes.length);
-    const recipe = allRecipes[randomIndex];
+    const selected = allRecipes[
+        Math.floor(Math.random()*allRecipes.length)
+    ];
 
     const container = document.getElementById('recipes-container');
-    const card = createRecipeCard(recipe,recipe._catName);
+    const card = createRecipeCard(selected.recipe,selected.category);
+
     card.style.borderLeftColor = '#2ed573';
 
     const welcomeDiv = container.firstElementChild;
 
-    if(welcomeDiv && welcomeDiv.tagName === 'DIV' &&
-       welcomeDiv.innerText.includes('Добро пожаловать')) {
+    if(
+        welcomeDiv &&
+        welcomeDiv.tagName === 'DIV' &&
+        welcomeDiv.innerText.includes('Добро пожаловать')
+    ) {
         welcomeDiv.remove();
     }
 
     container.prepend(card);
+
     window.scrollTo({top:0,behavior:'smooth'});
 }
 
-// Поиск по названиям и ингредиентам во всех категориях,
-// включая последние обновления.
+// ============================================================
+// ПОИСК ПО САЙТУ
+// ============================================================
+
 async function handleSearch(query) {
     const clearBtn = document.getElementById('clear-search');
     clearBtn.style.display = query.trim() ? 'block' : 'none';
@@ -811,8 +977,12 @@ async function handleSearch(query) {
 
     if(!query.trim()) {
         const activeBtn = document.querySelector('.nav-btn.active');
-        if(activeBtn) activeBtn.click();
-        else showHome(null);
+
+        if(activeBtn) {
+            activeBtn.click();
+        } else {
+            showHome(null);
+        }
         return;
     }
 
@@ -820,7 +990,7 @@ async function handleSearch(query) {
         button.classList.remove('active');
     });
 
-    container.innerHTML = "<h3 style='text-align:center'>Поиск...</h3>";
+    container.textContent = 'Поиск...';
 
     const data = await loadData();
     if(!data) return;
@@ -828,28 +998,30 @@ async function handleSearch(query) {
     container.innerHTML = '';
 
     let foundCount = 0;
-    const lowerQuery = query.toLowerCase();
+    const lowerQuery = normalizeText(query);
 
     for(const key in CATEGORY_LABELS) {
-        if(!data[key] || !Array.isArray(data[key])) continue;
+        if(!Array.isArray(data[key])) continue;
 
         data[key].forEach(recipe => {
-            const matchName = recipe.name.toLowerCase().includes(lowerQuery);
-            const matchIng = recipe.ingredients.toLowerCase().includes(lowerQuery);
+            const name = normalizeText(recipe.name);
+            const ingredients = normalizeText(recipe.ingredients);
 
-            if(matchName || matchIng) {
+            if(name.includes(lowerQuery) || ingredients.includes(lowerQuery)) {
                 foundCount++;
-                container.appendChild(createRecipeCard(recipe,CATEGORY_LABELS[key]));
+                container.appendChild(
+                    createRecipeCard(recipe,CATEGORY_LABELS[key])
+                );
             }
         });
     }
 
     if(foundCount === 0) {
-        container.innerHTML = `
-            <h3 style="text-align:center;color:var(--color-text-muted)">
-                Ничего не найдено по запросу "${query}" 😔
-            </h3>
-        `;
+        addTextElement(
+            container,
+            'h3',
+            'Ничего не найдено по запросу "' + query + '" 😔'
+        );
     }
 
     adjustLayout();
@@ -860,16 +1032,23 @@ function clearSearchField() {
     handleSearch('');
 }
 
-// Переключение темы
+// ============================================================
+// ТЕМА
+// ============================================================
+
 function toggleTheme() {
     document.body.classList.toggle('dark-mode');
+
     localStorage.setItem(
         'theme',
         document.body.classList.contains('dark-mode') ? 'dark' : 'light'
     );
 }
 
-// Открытие и закрытие ИИ-Шефа
+// ============================================================
+// ОКНО ЧАТА
+// ============================================================
+
 function toggleChat() {
     const windowElement = document.getElementById('chat-window');
     const isVisible = windowElement.style.display === 'flex';
@@ -877,143 +1056,667 @@ function toggleChat() {
     windowElement.style.display = isVisible ? 'none' : 'flex';
 
     if(!isVisible) {
-        setTimeout(() => document.getElementById('chat-input').focus(),100);
+        setTimeout(() => {
+            document.getElementById('chat-input').focus();
+        },100);
     }
 }
 
-// Отправка сообщения в чат
-async function sendChatMessage() {
-    const input = document.getElementById('chat-input');
-    const message = input.value.trim();
+// ============================================================
+// СООБЩЕНИЯ ЧАТА
+// ============================================================
 
-    if(!message) return;
-
-    addChatMessage(message,'user');
-    input.value = '';
-
-    const typingId = 'typing-' + Date.now();
-    addChatMessage('<i>🧠 Думаю...</i>','bot',typingId);
-
-    await processChatQuery(message,typingId);
-}
-
-// Добавление сообщения
 function addChatMessage(text,sender,customId=null) {
     const container = document.getElementById('chat-messages');
     const row = document.createElement('div');
 
     row.className = `msg-row ${sender}`;
+
     if(customId) row.id = customId;
 
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
-    bubble.innerHTML = text;
+    bubble.textContent = String(text || '');
 
     row.appendChild(bubble);
     container.appendChild(row);
     container.scrollTop = container.scrollHeight;
+
+    return row;
 }
 
-// Поиск подходящего рецепта для ИИ-Шефа
-async function processChatQuery(userText,typingMsgId) {
-    const data = await loadData();
-    const lowerText = userText.toLowerCase();
+// ============================================================
+// ОТПРАВКА СООБЩЕНИЯ
+// ============================================================
 
-    const typingElement = document.getElementById(typingMsgId);
-    if(typingElement) typingElement.parentElement.remove();
+async function sendChatMessage() {
+    const input = document.getElementById('chat-input');
+    const sendButton = document.getElementById('chat-send');
+    const message = input.value.trim();
 
-    if(!data) {
-        addChatMessage('База данных недоступна.','bot');
-        return;
-    }
+    if(!message || chatIsProcessing) return;
 
-    const words = lowerText.split(/[\s,.!?]+/).filter(word => word.length > 2);
-    let matches = [];
-
-    for(const key in CATEGORY_LABELS) {
-        if(!data[key] || !Array.isArray(data[key])) continue;
-
-        data[key].forEach(recipe => {
-            let score = 0;
-
-            const nameLower = recipe.name.toLowerCase();
-            const ingredientsLower = recipe.ingredients.toLowerCase();
-
-            words.forEach(word => {
-                if(nameLower.includes(word)) score += 10;
-                if(ingredientsLower.includes(word)) score += 5;
-            });
-
-            if(score > 0) {
-                matches.push({
-                    recipe,
-                    category:CATEGORY_LABELS[key],
-                    score
-                });
-            }
-        });
-    }
-
-    if(matches.length === 0) {
-        if(lowerText.includes('ужин') || lowerText.includes('обед')) {
-            const dinnerCats = ['soups','potatoes','burgers','pizzas'];
-
-            for(const cat of dinnerCats) {
-                if(data[cat] && data[cat].length > 0) {
-                    const recipe = data[cat][Math.floor(Math.random()*data[cat].length)];
-                    matches.push({
-                        recipe,
-                        category:CATEGORY_LABELS[cat],
-                        score:1
-                    });
-                }
-            }
-        } else if(lowerText.includes('сладкое') || lowerText.includes('десерт')) {
-            if(data.desserts && data.desserts.length > 0) {
-                const recipe = data.desserts[Math.floor(Math.random()*data.desserts.length)];
-                matches.push({
-                    recipe,
-                    category:CATEGORY_LABELS.desserts,
-                    score:1
-                });
-            }
-        }
-    }
-
-    if(matches.length === 0) {
+    if(message.length > 500) {
         addChatMessage(
-            `Не удалось подобрать рецепт по запросу "${userText}".<br>Попробуйте назвать конкретное блюдо.`,
+            'Сообщение слишком длинное. Попробуй написать короче.',
             'bot'
         );
         return;
     }
 
-    matches.sort((a,b) => b.score-a.score);
+    chatIsProcessing = true;
+    sendButton.disabled = true;
 
-    const bestMatch = matches[0];
-    const recipe = bestMatch.recipe;
-    const formattedSteps = recipe.steps.replace(/\n/g,'<br>');
+    addChatMessage(message,'user');
+    input.value = '';
 
-    const reply = `
-        <b>✅ Нашёл!</b><br>
-        <span style="font-size:11px;color:#aaa;">${bestMatch.category}</span><br>
-        <h3 style="margin:5px 0;color:var(--color-primary);font-size:16px;">
-            ${recipe.name}
-        </h3>
-        <div style="background:rgba(0,0,0,.03);padding:8px;border-radius:8px;margin:8px 0;">
-            <small><b>Ингредиенты:</b><br>${recipe.ingredients}</small>
-        </div>
-        <div style="font-size:13px;">
-            <b>Шаги:</b><br>${formattedSteps}
-        </div>
-    `;
+    const typingId = 'typing-' + Date.now();
 
-    addChatMessage(reply,'bot');
+    addChatMessage('🧠 Думаю...','bot',typingId);
+
+    try {
+        await processChatQuery(message,typingId);
+    } catch(error) {
+        console.error('Ошибка ИИ-Шефа:',error);
+        document.getElementById(typingId)?.remove();
+        addChatMessage('Что-то пошло не так. Попробуй ещё раз!','bot');
+    } finally {
+        chatIsProcessing = false;
+        sendButton.disabled = false;
+        input.focus();
+    }
 }
 
-// Создание снежинок
+// ============================================================
+// РАСПОЗНАВАНИЕ ИНГРЕДИЕНТОВ
+// ============================================================
+
+function detectIngredients(text) {
+    const normalized = normalizeText(text);
+    const found = [];
+
+    for(const [ingredient,aliases] of Object.entries(INGREDIENTS)) {
+        for(const alias of aliases) {
+            const normalizedAlias = normalizeText(alias);
+
+            const pattern = new RegExp(
+                '(^|[^а-яa-z])' +
+                escapeRegExp(normalizedAlias) +
+                '($|[^а-яa-z])',
+                'i'
+            );
+
+            if(pattern.test(normalized)) {
+                found.push(ingredient);
+                break;
+            }
+        }
+    }
+
+    return [...new Set(found)];
+}
+
+// ============================================================
+// РАСПОЗНАВАНИЕ ИСКЛЮЧЕНИЙ
+// ============================================================
+
+function detectExcludedIngredients(text) {
+    const normalized = normalizeText(text);
+    const excluded = [];
+
+    // Ищем все фрагменты после слова «без».
+    const matches = [...normalized.matchAll(/\bбез\b/g)];
+
+    for(const match of matches) {
+        const start = match.index + match[0].length;
+
+        // Ограничиваем фрагмент до следующего союза или знака препинания.
+        const fragment = normalized.slice(start).split(/\bно\b|\bзато\b/)[0];
+
+        excluded.push(...detectIngredients(fragment));
+    }
+
+    return [...new Set(excluded)];
+}
+
+// ============================================================
+// СБРОС ПАМЯТИ ПРИ НОВОЙ ТЕМЕ
+// ============================================================
+
+function resetChefMemory() {
+    chefMemory.ingredients = [];
+    chefMemory.excluded = [];
+}
+
+function isFollowUp(text) {
+    const query = normalizeText(text);
+
+    const phrases = [
+        'а без','а если без','а можно без',
+        'а с чем','а сколько','а как',
+        'а что если','а вместо','а еще','а ещё',
+        'подойдет ли','подойдет','подойдёт',
+        'а этот','а его','а это',
+        'и без','только без','но без'
+    ];
+
+    return phrases.some(phrase => query.includes(phrase));
+}
+
+// ============================================================
+// РАБОТА С БАЗОЙ РЕЦЕПТОВ
+// ============================================================
+
+function getAllRecipes(data) {
+    const recipes = [];
+
+    for(const key of Object.keys(CATEGORY_LABELS)) {
+        if(!Array.isArray(data[key])) continue;
+
+        data[key].forEach(recipe => {
+            if(!recipe || !recipe.name) return;
+
+            recipes.push({
+                recipe,
+                key,
+                category:CATEGORY_LABELS[key]
+            });
+        });
+    }
+
+    return recipes;
+}
+
+function recipeContainsIngredient(recipe,ingredient) {
+    const text = normalizeText(
+        (recipe.ingredients || '') + ' ' + (recipe.name || '')
+    );
+
+    const aliases = INGREDIENTS[ingredient] || [ingredient];
+
+    return aliases.some(alias => {
+        const normalizedAlias = normalizeText(alias);
+
+        return (' ' + text + ' ').includes(
+            ' ' + normalizedAlias + ' '
+        );
+    });
+}
+
+function scoreRecipe(item,ingredients,excluded,query) {
+    const recipe = item.recipe;
+
+    let score = 0;
+    const name = normalizeText(recipe.name);
+    const recipeIngredients = normalizeText(recipe.ingredients);
+    const fullText = name + ' ' + recipeIngredients;
+
+    for(const ingredient of excluded) {
+        if(recipeContainsIngredient(recipe,ingredient)) {
+            return -1000;
+        }
+    }
+
+    let foundIngredients = 0;
+
+    for(const ingredient of ingredients) {
+        if(recipeContainsIngredient(recipe,ingredient)) {
+            foundIngredients++;
+            score += 30;
+        }
+    }
+
+    if(ingredients.length > 0) {
+        score += (foundIngredients / ingredients.length) * 40;
+    }
+
+    const words = normalizeText(query)
+        .split(' ')
+        .filter(word => word.length > 2);
+
+    for(const word of words) {
+        if(name.includes(word)) {
+            score += 15;
+        } else if(recipeIngredients.includes(word)) {
+            score += 5;
+        }
+    }
+
+    if(foundIngredients === 0 && ingredients.length > 0) {
+        score -= 20;
+    }
+
+    return score;
+}
+
+function findMatchingRecipes(data,ingredients,excluded,query) {
+    return getAllRecipes(data)
+        .map(item => ({
+            ...item,
+            score:scoreRecipe(item,ingredients,excluded,query)
+        }))
+        .filter(item => item.score > 0)
+        .sort((a,b) => b.score-a.score);
+}
+
+function findRecipeByName(data,text) {
+    const normalized = normalizeText(text);
+    const allRecipes = getAllRecipes(data);
+
+    return allRecipes.find(item =>
+        normalized.includes(normalizeText(item.recipe.name))
+    ) || null;
+}
+
+// ============================================================
+// ОПРЕДЕЛЕНИЕ КАТЕГОРИИ
+// ============================================================
+
+function detectCategory(text) {
+    const query = normalizeText(text);
+
+    const categories = {
+        soups:['суп','борщ','щи','бульон'],
+        potatoes:['картошка','картофель','пюре'],
+        pizzas:['пицца'],
+        burgers:['бургер','гамбургер'],
+        desserts:['десерт','сладкое','торт','печенье'],
+        drinks:['напиток','коктейль','лимонад'],
+        salats:['салат'],
+        sushi:['суши','роллы','ролл'],
+        noodles:['лапша','паста','макароны','спагетти']
+    };
+
+    for(const [key,words] of Object.entries(categories)) {
+        if(words.some(word => query.includes(word))) {
+            return key;
+        }
+    }
+
+    return null;
+}
+
+// ============================================================
+// КУЛИНАРНЫЕ СОВЕТЫ
+// ============================================================
+
+function getCookingAdvice(text) {
+    const query = normalizeText(text);
+
+    if(query.includes('сколько варить яйц') || query.includes('как варить яйц')) {
+        return 'Яйца обычно варят примерно 4–5 минут для жидкого желтка, 6–7 минут для более плотного и 9–12 минут для вкрутую. Время зависит от размера яйца и температуры воды.';
+    }
+
+    if(query.includes('сколько варить рис') || query.includes('как варить рис')) {
+        return 'Рис обычно варят 15–20 минут после закипания на слабом огне. Пропорции воды и время зависят от сорта, поэтому лучше свериться с упаковкой.';
+    }
+
+    if(query.includes('сколько варить макарон') || query.includes('как варить макарон')) {
+        return 'Время приготовления макарон обычно составляет 7–12 минут, но зависит от формы и сорта. Самый надёжный ориентир — время на упаковке.';
+    }
+
+    if(query.includes('сколько варить греч') || query.includes('как варить греч')) {
+        return 'Гречку обычно варят около 15–20 минут на слабом огне. Часто используют пропорцию примерно 1 часть крупы к 2 частям воды.';
+    }
+
+    if(query.includes('сколько варить картош') || query.includes('как варить картош')) {
+        return 'Нарезанная картошка обычно варится около 15–20 минут, целая может готовиться дольше. Проверь готовность вилкой. Будь осторожен с горячей водой и паром.';
+    }
+
+    if(query.includes('сколько жарить куриц') || query.includes('как приготовить куриц')) {
+        return 'Курицу нужно приготовить полностью. Время зависит от размера и толщины кусков. Самый надёжный способ проверить готовность — кухонный термометр: внутри должно быть не менее 74 °C.';
+    }
+
+    if(
+        query.includes('как сварить') ||
+        query.includes('как пожарить') ||
+        query.includes('как запечь')
+    ) {
+        return 'Расскажи, какое именно блюдо или продукт хочешь приготовить, и я подскажу подходящий способ.';
+    }
+
+    return null;
+}
+
+// ============================================================
+// ЗАМЕНА ИНГРЕДИЕНТОВ
+// ============================================================
+
+function getSubstitutionAdvice(text) {
+    const query = normalizeText(text);
+
+    const asksSubstitution =
+        query.includes('чем заменить') ||
+        query.includes('что вместо') ||
+        query.includes('чем можно заменить');
+
+    if(!asksSubstitution) return null;
+
+    const ingredients = detectIngredients(query);
+
+    if(ingredients.length === 0) {
+        return 'Что именно хочешь заменить? Например: «Чем заменить сметану?»';
+    }
+
+    const ingredient = ingredients[0];
+
+    return SUBSTITUTIONS[ingredient] ||
+        'Для этого продукта у меня пока нет проверенной универсальной замены. Напиши, в каком блюде он используется.';
+}
+
+// ============================================================
+// ОБЩИЕ ОТВЕТЫ
+// ============================================================
+
+function getGeneralAnswer(text) {
+    const query = normalizeText(text);
+
+    if(
+        query === 'привет' ||
+        query.startsWith('привет ') ||
+        query === 'здравствуй' ||
+        query === 'здравствуйте' ||
+        query === 'хай' ||
+        query === 'здарова'
+    ) {
+        return 'Привет! 👨‍🍳 Что сегодня готовим? Можешь назвать блюдо или написать продукты, которые у тебя есть.';
+    }
+
+    if(query.includes('что ты умеешь') || query.includes('что ты можешь')) {
+        return 'Я умею искать рецепты в базе, подбирать блюда по ингредиентам, учитывать продукты, которые ты не хочешь использовать, запоминать контекст разговора и давать кулинарные советы. Попробуй написать: «Что приготовить из картошки и яиц?»';
+    }
+
+    if(query.includes('спасибо') || query === 'спс') {
+        return 'Всегда пожалуйста! 👨‍🍳 Приятного аппетита!';
+    }
+
+    if(query === 'пока' || query.includes('до свидания')) {
+        return 'До встречи! Пусть всё получится вкусно! 🍕';
+    }
+
+    if(query.includes('кто ты') || query.includes('ты ии') || query.includes('ты робот')) {
+        return 'Я ИИ-Шеф проекта eda.vkusno. Я работаю на JavaScript и использую встроенную базу рецептов, словарь ингредиентов и набор кулинарных правил.';
+    }
+
+    return null;
+}
+
+// ============================================================
+// ФОРМИРОВАНИЕ ОТВЕТА С РЕЦЕПТОМ
+// ============================================================
+
+function createRecipeReply(item,alternatives=[]) {
+    const recipe = item.recipe;
+
+    chefMemory.lastRecipe = recipe;
+    chefMemory.lastCategory = item.category;
+
+    let reply =
+        '✅ Нашёл подходящий рецепт!\n\n' +
+        item.category + '\n' +
+        '🍽 ' + recipe.name + '\n\n' +
+        '🧂 ИНГРЕДИЕНТЫ:\n' +
+        (recipe.ingredients || 'Не указаны') +
+        '\n\n' +
+        '👨‍🍳 ПРИГОТОВЛЕНИЕ:\n' +
+        (recipe.steps || 'Шаги приготовления не указаны');
+
+    if(alternatives.length > 0) {
+        reply += '\n\nЕщё могут подойти:\n';
+
+        alternatives.slice(0,3).forEach((alternative,index) => {
+            reply += '\n' + (index + 1) + '. ' + alternative.recipe.name;
+        });
+    }
+
+    return reply;
+}
+
+// ============================================================
+// ГЛАВНАЯ ЛОГИКА ИИ-ШЕФА
+// ============================================================
+
+async function processChatQuery(userText,typingMsgId) {
+    const data = await loadData();
+
+    document.getElementById(typingMsgId)?.remove();
+
+    if(!data) {
+        addChatMessage(
+            'База рецептов недоступна. Проверь, загружается ли recipes.json.',
+            'bot'
+        );
+        return;
+    }
+
+    const text = normalizeText(userText);
+
+    // Общие вопросы.
+    const generalAnswer = getGeneralAnswer(text);
+
+    if(generalAnswer) {
+        addChatMessage(generalAnswer,'bot');
+        return;
+    }
+
+    // Кулинарные советы.
+    const cookingAdvice = getCookingAdvice(text);
+
+    if(cookingAdvice) {
+        addChatMessage(cookingAdvice,'bot');
+        return;
+    }
+
+    // Замена продуктов.
+    const substitution = getSubstitutionAdvice(text);
+
+    if(substitution) {
+        addChatMessage(substitution,'bot');
+        return;
+    }
+
+    const detected = detectIngredients(text);
+    const exclusions = detectExcludedIngredients(text);
+    const followUp = isFollowUp(text);
+
+    // Не считаем продукты после слова «без» продуктами для рецепта.
+    const usableIngredients = detected.filter(
+        ingredient => !exclusions.includes(ingredient)
+    );
+
+    // Если это новое сообщение, начинаем новый контекст.
+    if(!followUp && usableIngredients.length > 0) {
+        chefMemory.ingredients = usableIngredients;
+        chefMemory.excluded = exclusions;
+    } else if(!followUp && usableIngredients.length === 0) {
+        resetChefMemory();
+        chefMemory.excluded = exclusions;
+    } else {
+        chefMemory.ingredients = [
+            ...new Set([
+                ...chefMemory.ingredients,
+                ...usableIngredients
+            ])
+        ];
+
+        chefMemory.excluded = [
+            ...new Set([
+                ...chefMemory.excluded,
+                ...exclusions
+            ])
+        ];
+    }
+
+    // Если пользователь хочет повторить прошлый рецепт.
+    if(
+        chefMemory.lastRecipe &&
+        (
+            text.includes('напомни рецепт') ||
+            text.includes('повтори рецепт') ||
+            text.includes('как его готовить') ||
+            text.includes('как это готовить') ||
+            text.includes('повтори')
+        )
+    ) {
+        addChatMessage(
+            createRecipeReply({
+                recipe:chefMemory.lastRecipe,
+                category:chefMemory.lastCategory || '🍽 Рецепт'
+            }),
+            'bot'
+        );
+        return;
+    }
+
+    // Поиск конкретного блюда.
+    const namedRecipe = findRecipeByName(data,text);
+
+    if(namedRecipe && usableIngredients.length === 0 && exclusions.length === 0) {
+        addChatMessage(createRecipeReply(namedRecipe),'bot');
+        return;
+    }
+
+    const category = detectCategory(text);
+
+    const wantsRandom =
+        text.includes('что приготовить') ||
+        text.includes('что поесть') ||
+        text.includes('что на ужин') ||
+        text.includes('что на обед') ||
+        text.includes('предложи блюдо') ||
+        text.includes('посоветуй блюдо');
+
+    // Поиск по продуктам.
+    if(
+        chefMemory.ingredients.length > 0 ||
+        chefMemory.excluded.length > 0
+    ) {
+        const ingredients = chefMemory.ingredients;
+        const excluded = chefMemory.excluded;
+
+        const matches = findMatchingRecipes(
+            data,
+            ingredients,
+            excluded,
+            text
+        );
+
+        if(matches.length > 0) {
+            const best = matches[0];
+
+            const foundCount = ingredients.filter(ingredient =>
+                recipeContainsIngredient(best.recipe,ingredient)
+            ).length;
+
+            let prefix = '';
+
+            if(ingredients.length > 0 && foundCount === ingredients.length) {
+                prefix =
+                    'Отлично! Я нашёл рецепт, в котором используются все названные продукты.\n\n';
+            } else if(ingredients.length > 0) {
+                prefix =
+                    'Нашёл вариант, который подходит по части твоих продуктов. Возможно, понадобятся дополнительные ингредиенты.\n\n';
+            }
+
+            if(excluded.length > 0) {
+                prefix +=
+                    'Учёл исключения: ' +
+                    excluded.join(', ') +
+                    '.\n\n';
+            }
+
+            addChatMessage(
+                prefix + createRecipeReply(best,matches.slice(1,4)),
+                'bot'
+            );
+            return;
+        }
+
+        if(excluded.length > 0 && ingredients.length === 0) {
+            addChatMessage(
+                'Понял, исключаем: ' + excluded.join(', ') +
+                '. Напиши, какие продукты у тебя есть, и я подберу рецепт.',
+                'bot'
+            );
+            return;
+        }
+
+        if(excluded.length > 0) {
+            addChatMessage(
+                'Пока не нашёл подходящий рецепт с учётом исключений. Попробуй назвать другие продукты или убрать одно из ограничений.',
+                'bot'
+            );
+            return;
+        }
+
+        addChatMessage(
+            'Я распознал продукты: ' +
+            ingredients.join(', ') +
+            '. Но в твоей базе пока не нашёл подходящего рецепта. Попробуй добавить рецепты с этими ингредиентами в recipes.json.',
+            'bot'
+        );
+        return;
+    }
+
+    // Случайный рецепт или категория.
+    if(wantsRandom || category) {
+        let candidates = getAllRecipes(data);
+
+        if(category) {
+            candidates = candidates.filter(item => item.key === category);
+        }
+
+        if(candidates.length === 0) {
+            addChatMessage(
+                'В этой категории пока нет рецептов. Попробуй выбрать другую!',
+                'bot'
+            );
+            return;
+        }
+
+        const selected = candidates[
+            Math.floor(Math.random()*candidates.length)
+        ];
+
+        addChatMessage(
+            'Есть идея! 😋\n\n' + createRecipeReply(selected),
+            'bot'
+        );
+        return;
+    }
+
+    // Поиск по словам.
+    const matches = findMatchingRecipes(data,[],[],text);
+
+    if(matches.length > 0) {
+        addChatMessage(
+            createRecipeReply(matches[0],matches.slice(1,3)),
+            'bot'
+        );
+        return;
+    }
+
+    // Если запрос непонятен.
+    addChatMessage(
+        'Пока не совсем понял запрос 🤔\n\n' +
+        'Попробуй написать:\n' +
+        '• Что приготовить из картошки и яиц?\n' +
+        '• Найди рецепт пиццы.\n' +
+        '• Что можно приготовить без лука?\n' +
+        '• Чем заменить сметану?\n' +
+        '• Сколько варить макароны?',
+        'bot'
+    );
+}
+
+// ============================================================
+// СНЕЖИНКИ
+// ============================================================
+
 function createSnowflake() {
-    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+    }
 
     const snowflake = document.createElement('div');
     snowflake.className = 'falling-snowflake';
@@ -1031,27 +1734,44 @@ function createSnowflake() {
 
 function scheduleSnowflake() {
     createSnowflake();
-    setTimeout(scheduleSnowflake,1800+Math.random()*4200);
+
+    setTimeout(
+        scheduleSnowflake,
+        1800+Math.random()*4200
+    );
 }
 
-// Инициализация
+// ============================================================
+// ИНИЦИАЛИЗАЦИЯ
+// ============================================================
+
 window.onload = async () => {
-    if(localStorage.getItem('theme') === 'dark') {
-        document.body.classList.add('dark-mode');
+    try {
+        if(localStorage.getItem('theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+        }
+    } catch(error) {
+        console.warn('Не удалось загрузить тему:',error);
     }
 
     const data = await loadData();
 
     if(data) {
         renderNavigation(data);
-        showHome(document.querySelector('.nav-btn'),data);
+
+        showHome(
+            document.querySelector('.nav-btn'),
+            data
+        );
     }
 
     window.addEventListener('resize',adjustLayout,{passive:true});
 
-    window.addEventListener('orientationchange',() => {
-        setTimeout(adjustLayout,150);
-    },{passive:true});
+    window.addEventListener(
+        'orientationchange',
+        () => setTimeout(adjustLayout,150),
+        {passive:true}
+    );
 
     if('ResizeObserver' in window) {
         const header = document.querySelector('.fixed-top');
